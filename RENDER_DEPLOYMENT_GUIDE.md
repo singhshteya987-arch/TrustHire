@@ -8,10 +8,10 @@ This guide details the deployment of the complete **TrustHire** platform (React 
 
 The Render Blueprint (`render.yaml`) provisions two connected services from your GitHub repository:
 
-| Service Name | Render Type | Root Dir | Build Command | Start / Publish | Health Check |
-|---|---|---|---|---|---|
-| **`trusthire-api`** | Web Service (`type: web`, `runtime: node`) | `backend` | `npm install && npm run render-build` | `npm start` (`node dist/server.js`) | `/health` |
-| **`trusthire-web`** | Static Site (`type: web`, `runtime: static`) | `frontend` | `npm install && npm run build` | `dist` (SPA rewrite to `/index.html`) | N/A (Edge CDN) |
+| Service Name | Render Type | Plan | Root Dir | Build Command | Start / Publish | Health Check |
+|---|---|---|---|---|---|---|
+| **`trusthire-api`** | Web Service (`type: web`, `runtime: node`) | `free` | `backend` | `npm install && npm run render-build` | `npm start` (`node dist/server.js`) | `/health` |
+| **`trusthire-web`** | Static Site (`type: web`, `runtime: static`) | `free` | `frontend` | `npm install && npm run build` | `dist` (SPA rewrite to `/index.html`) | N/A (Edge CDN) |
 
 ```
                        ┌────────────────────────┐
