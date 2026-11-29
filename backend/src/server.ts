@@ -15,6 +15,13 @@ const server = app.listen(ENV.PORT, async () => {
   const dbHealth = await checkDatabaseHealth();
   if (dbHealth.connected) {
     console.log(`✅ Connected to PostgreSQL database (Latency: ${dbHealth.latencyMs}ms)`);
+    try {
+      const { execSync } = await import('child_process');
+      execSync('npx prisma migrate deploy', { stdio: 'inherit' });
+      console.log('✅ Prisma database migrations applied safely.');
+    } catch (migErr) {
+      console.warn('⚠️ Prisma migration warning:', migErr instanceof Error ? migErr.message : String(migErr));
+    }
     await DbUserService.seedInitialUsersIfEmpty();
   } else {
     console.log(`ℹ️ Running with active MemoryStore (Database status: ${dbHealth.error || 'Standalone'})`);

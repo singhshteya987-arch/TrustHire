@@ -6,7 +6,7 @@
   "type": "commonjs",
   "scripts": {
     "build": "tsc",
-    "render-build": "npx prisma generate && npx prisma migrate deploy && npm run build",
+    "render-build": "npx prisma generate && npm run build",
     "start": "node dist/server.js",
     "dev": "tsc && node dist/server.js",
     "test": "tsc && node dist/tests/run-tests.js"
