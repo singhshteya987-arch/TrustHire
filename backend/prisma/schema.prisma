@@ -1,0 +1,627 @@
+// Prisma schema for TrustHire
+// Matches docs/DATABASE_DESIGN.md specifications
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum UserRole {
+  CANDIDATE
+  HR
+  COMPANY
+  PLATFORM_ADMIN
+  ADMIN
+}
+
+enum BlacklistStatus {
+  NONE
+  SUSPENDED
+  BLACKLISTED
+}
+
+enum OrgVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+  BLACKLISTED
+}
+
+enum OrgRegistrationType {
+  CIN
+  EIN
+  LLPIN
+  GSTIN
+  OTHER
+}
+
+enum MemberVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum OfferSourceType {
+  HR_ISSUED
+  CANDIDATE_UPLOADED
+}
+
+enum EmploymentType {
+  FULL_TIME
+  INTERNSHIP
+  CONTRACT
+}
+
+enum OfferStatus {
+  OFFERED
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+  JOINED
+}
+
+enum VerificationStatus {
+  PENDING_VERIFICATION
+  VERIFIED
+  REJECTED
+  EXPIRED
+}
+
+enum ExtractionMethod {
+  PDF_TEXT
+  OCR_TESSERACT
+  MANUAL_REQUIRED
+  NONE
+}
+
+enum VerificationMethod {
+  HR_ISSUANCE_DIRECT
+  HR_CONFIRMATION
+  ADMIN_DOCUMENT_REVIEW
+  SYSTEM_EXPIRY
+}
+
+enum DuplicateMatchType {
+  EXACT_HASH
+  CONTENT_FINGERPRINT
+  SIMILARITY_SCORE
+  METADATA_OVERLAP
+}
+
+enum DuplicateResolutionStatus {
+  OPEN
+  CONFIRMED_BENIGN
+  CONFIRMED_DUPLICATE
+  REFERRED_TO_FRAUD_INVESTIGATION
+}
+
+enum ConsentScope {
+  OFFER_EXISTENCE
+  OFFER_STATUS
+  COMPENSATION_DETAILS
+  DOCUMENT_VIEW
+}
+
+enum ConsentStatus {
+  ACTIVE
+  REVOKED
+  EXPIRED
+}
+
+enum FraudTargetType {
+  ORGANIZATION
+  HR_PROFESSIONAL
+  CANDIDATE
+}
+
+enum FraudCategory {
+  FAKE_OFFER_LETTER
+  IMPERSONATION
+  COMPENSATION_MISREPRESENTATION
+  UNLICENSED_FEE_DEMAND
+  FORGED_CREDENTIALS
+  OTHER
+}
+
+enum FraudReportStatus {
+  SUBMITTED
+  UNDER_INVESTIGATION
+  AWAITING_RESPONSE
+  DISMISSED
+  WARNING_ISSUED
+  ADJUDICATED_FRAUD
+}
+
+enum InvestigationStatus {
+  IN_PROGRESS
+  RESPONSE_RECEIVED
+  PENDING_DECISION
+  CLOSED
+}
+
+enum BlacklistAction {
+  DISMISSED
+  FORMAL_WARNING
+  TEMPORARY_SUSPENSION
+  PERMANENT_BLACKLIST
+}
+
+enum AppealStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  UPHELD
+  REJECTED
+}
+
+enum AuditOutcome {
+  SUCCESS
+  DENIED
+  FAILURE
+}
+
+// ==========================================
+// MODELS
+// ==========================================
+
+model User {
+  id              String          @id @default(uuid())
+  email           String          @unique
+  passwordHash    String
+  fullName        String
+  role            UserRole        @default(CANDIDATE)
+  isActive        Boolean         @default(true)
+  emailVerified   Boolean         @default(false)
+  blacklistStatus BlacklistStatus @default(NONE)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  // Relationships
+  candidateProfile         CandidateProfile?
+  refreshTokens            RefreshToken[]
+  organizationMemberships  OrganizationMember[]
+  offersAsCandidate        Offer[]                 @relation("CandidateOffers")
+  uploadedOfferDocuments   OfferDocument[]
+  offerStatusChanges       OfferStatusHistory[]
+  verificationReviews      VerificationRecord[]
+  duplicateResolutions     DuplicateFlag[]
+  consentGrantsAsCandidate ConsentGrant[]          @relation("CandidateConsents")
+  consentAccesses          ConsentAccessLog[]      @relation("AccessedUser")
+  consentAccessLogsLogged  ConsentAccessLog[]      @relation("AccessingUser")
+  fraudReportsFiled        FraudReport[]           @relation("ReporterUser")
+  fraudReportsTargeted     FraudReport[]           @relation("TargetUser")
+  fraudEvidenceUploaded    FraudEvidence[]
+  fraudInvestigationsLed   FraudInvestigation[]    @relation("InvestigatorAdmin")
+  blacklistDecisionsMade   BlacklistDecision[]     @relation("DecidingAdmin")
+  fraudAppealsSubmitted    FraudAppeal[]           @relation("AppellantUser")
+  fraudAppealsReviewed     FraudAppeal[]           @relation("ReviewingAdmin")
+  notifications            Notification[]
+  auditLogs                AuditLog[]
+  organizationsVerified    Organization[]          @relation("AdminVerifiedOrgs")
+  membersVerified          OrganizationMember[]    @relation("AdminVerifiedMembers")
+
+  @@index([email])
+  @@index([role])
+  @@index([blacklistStatus])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model CandidateProfile {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phone          String?
+  institution    String?
+  graduationYear Int?
+  degree         String?
+  headline       String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model Organization {
+  id                   String                @id @default(uuid())
+  legalEntityName      String
+  tradeName            String?
+  normalizedName       String
+  corporateWebsiteUrl  String?
+  primaryEmailDomain   String?
+  isSharedEmailDomain  Boolean               @default(false)
+  registrationType     OrgRegistrationType?
+  registrationNumber   String?
+  industry             String?
+  verificationStatus   OrgVerificationStatus @default(PENDING)
+  verificationDocPath  String?
+  verifiedByAdminId    String?
+  verifiedByAdmin      User?                 @relation("AdminVerifiedOrgs", fields: [verifiedByAdminId], references: [id], onDelete: Restrict)
+  verifiedAt           DateTime?
+  rejectionReason      String?
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  // Relationships
+  members             OrganizationMember[]
+  offers              Offer[]
+  consentGrants       ConsentGrant[]
+  consentAccessLogs   ConsentAccessLog[]
+  fraudReportsAgainst FraudReport[]
+
+  @@index([normalizedName])
+  @@index([primaryEmailDomain])
+  @@index([registrationNumber])
+  @@index([verificationStatus])
+}
+
+model OrganizationMember {
+  id                 String                   @id @default(uuid())
+  userId             String
+  user               User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  organizationId     String
+  organization       Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  jobTitle           String                   @default("Talent Acquisition Specialist")
+  workEmail          String
+  isOrgAdmin         Boolean                  @default(false)
+  verificationStatus MemberVerificationStatus @default(PENDING)
+  verifiedAt         DateTime?
+  verifiedByAdminId  String?
+  verifiedByAdmin    User?                    @relation("AdminVerifiedMembers", fields: [verifiedByAdminId], references: [id], onDelete: Restrict)
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+
+  // Relationships
+  offersIssued        Offer[]
+  verificationReviews VerificationRecord[]
+  consentAccessLogs   ConsentAccessLog[]
+
+  @@unique([userId, organizationId])
+  @@index([organizationId, verificationStatus])
+}
+
+model Offer {
+  id                     String             @id @default(uuid())
+  offerCode              String             @unique
+  sourceType             OfferSourceType
+  candidateId            String?
+  candidate              User?              @relation("CandidateOffers", fields: [candidateId], references: [id], onDelete: Restrict)
+  candidateEmail         String
+  organizationId         String?
+  organization           Organization?      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  companyNameRaw         String
+  companyNameNormalized  String
+  issuingMemberId        String?
+  issuingMember          OrganizationMember? @relation(fields: [issuingMemberId], references: [id], onDelete: Restrict)
+  roleTitle              String
+  roleNormalized         String
+  employmentType         EmploymentType     @default(FULL_TIME)
+  location               String?            @default("Remote / Hybrid")
+  currency               String             @default("INR")
+  fixedCompensation      Decimal            @db.Decimal(14, 2)
+  variableCompensation   Decimal            @default(0.00) @db.Decimal(14, 2)
+  totalCtc               Decimal            @db.Decimal(14, 2)
+  compensationBreakdown  Json?
+  offerStatus            OfferStatus        @default(OFFERED)
+  verificationStatus     VerificationStatus @default(PENDING_VERIFICATION)
+  issuedAt               DateTime           @default(now())
+  expiresAt              DateTime?
+  joiningDate            DateTime?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  // Relationships
+  documents              OfferDocument[]
+  statusHistory          OfferStatusHistory[]
+  verificationRecords    VerificationRecord[]
+  flagsAsPrimary         DuplicateFlag[]    @relation("PrimaryOfferFlags")
+  flagsAsMatched         DuplicateFlag[]    @relation("MatchedOfferFlags")
+  consentsForSpecific    ConsentGrant[]
+  consentAccessLogs      ConsentAccessLog[]
+  fraudReportsReferenced FraudReport[]
+
+  @@index([offerCode])
+  @@index([candidateEmail])
+  @@index([candidateId])
+  @@index([organizationId])
+  @@index([companyNameNormalized])
+  @@index([roleNormalized])
+  @@index([offerStatus])
+  @@index([verificationStatus])
+}
+
+model OfferDocument {
+  id                 String           @id @default(uuid())
+  offerId            String
+  offer              Offer            @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  uploadedByUserId   String
+  uploadedByUser     User             @relation(fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+  storageBucket      String           @default("offer-letters")
+  storagePath        String
+  originalFilename   String
+  mimeType           String
+  fileSizeBytes      Int
+  sha256Hash         String
+  extractedText      String?          @db.Text
+  contentFingerprint String?
+  textLength         Int?
+  extractionMethod   ExtractionMethod @default(NONE)
+  createdAt          DateTime         @default(now())
+
+  @@index([offerId])
+  @@index([sha256Hash])
+  @@index([contentFingerprint])
+}
+
+model OfferStatusHistory {
+  id              String       @id @default(uuid())
+  offerId         String
+  offer           Offer        @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  fromStatus      OfferStatus?
+  toStatus        OfferStatus
+  changedByUserId String
+  changedByUser   User         @relation(fields: [changedByUserId], references: [id], onDelete: Restrict)
+  reason          String?
+  createdAt       DateTime     @default(now())
+
+  @@index([offerId])
+}
+
+model VerificationRecord {
+  id               String             @id @default(uuid())
+  offerId          String
+  offer            Offer              @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  reviewerUserId   String
+  reviewerUser     User               @relation(fields: [reviewerUserId], references: [id], onDelete: Restrict)
+  reviewerMemberId String?
+  reviewerMember   OrganizationMember? @relation(fields: [reviewerMemberId], references: [id], onDelete: Restrict)
+  reviewerRole     String
+  decision         VerificationStatus
+  method           VerificationMethod
+  notes            String?
+  metadataMatched  Boolean            @default(true)
+  createdAt        DateTime           @default(now())
+
+  @@index([offerId])
+}
+
+model DuplicateFlag {
+  id               String                    @id @default(uuid())
+  offerId          String
+  primaryOffer     Offer                     @relation("PrimaryOfferFlags", fields: [offerId], references: [id], onDelete: Restrict)
+  matchedOfferId   String
+  matchedOffer     Offer                     @relation("MatchedOfferFlags", fields: [matchedOfferId], references: [id], onDelete: Restrict)
+  matchType        DuplicateMatchType
+  similarityScore  Float                     @default(1.0)
+  resolutionStatus DuplicateResolutionStatus @default(OPEN)
+  resolvedByUserId String?
+  resolvedByUser   User?                     @relation(fields: [resolvedByUserId], references: [id], onDelete: Restrict)
+  resolutionNote   String?
+  resolvedAt       DateTime?
+  createdAt        DateTime                  @default(now())
+  updatedAt        DateTime                  @updatedAt
+
+  @@index([offerId])
+  @@index([matchedOfferId])
+  @@index([resolutionStatus])
+}
+
+model ConsentGrant {
+  id                    String        @id @default(uuid())
+  candidateId           String
+  candidate             User          @relation("CandidateConsents", fields: [candidateId], references: [id], onDelete: Restrict)
+  granteeOrganizationId String
+  granteeOrganization   Organization  @relation(fields: [granteeOrganizationId], references: [id], onDelete: Restrict)
+  scopes                String[]      // Array of ConsentScope
+  specificOfferId       String?
+  specificOffer         Offer?        @relation(fields: [specificOfferId], references: [id], onDelete: Restrict)
+  status                ConsentStatus @default(ACTIVE)
+  purpose               String
+  grantedAt             DateTime      @default(now())
+  expiresAt             DateTime
+  revokedAt             DateTime?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  // Relationships
+  accessLogs ConsentAccessLog[]
+
+  @@index([candidateId, granteeOrganizationId, status])
+  @@index([granteeOrganizationId])
+}
+
+model ConsentAccessLog {
+  id                     String       @id @default(uuid())
+  consentGrantId         String
+  consentGrant           ConsentGrant @relation(fields: [consentGrantId], references: [id], onDelete: Restrict)
+  accessingUserId        String
+  accessingUser          User         @relation("AccessingUser", fields: [accessingUserId], references: [id], onDelete: Restrict)
+  accessingMemberId      String?
+  accessingMember        OrganizationMember? @relation(fields: [accessingMemberId], references: [id], onDelete: Restrict)
+  accessingOrganizationId String
+  accessingOrganization Organization @relation(fields: [accessingOrganizationId], references: [id], onDelete: Restrict)
+  accessedCandidateId    String
+  accessedCandidate      User         @relation("AccessedUser", fields: [accessedCandidateId], references: [id], onDelete: Restrict)
+  accessedOfferId        String?
+  accessedOffer          Offer?       @relation(fields: [accessedOfferId], references: [id], onDelete: Restrict)
+  scopeUsed              ConsentScope
+  fieldsAccessed         Json
+  ipAddress              String?
+  userAgent              String?
+  accessedAt             DateTime     @default(now())
+
+  @@index([consentGrantId])
+  @@index([accessedCandidateId])
+  @@index([accessingOrganizationId])
+  @@index([accessedAt])
+}
+
+model FraudReport {
+  id                  String            @id @default(uuid())
+  complaintCode       String            @unique
+  reporterUserId      String
+  reporterUser        User              @relation("ReporterUser", fields: [reporterUserId], references: [id], onDelete: Restrict)
+  targetType          FraudTargetType
+  targetOrganizationId String?
+  targetOrganization Organization?     @relation(fields: [targetOrganizationId], references: [id], onDelete: Restrict)
+  targetUserId        String?
+  targetUser          User?             @relation("TargetUser", fields: [targetUserId], references: [id], onDelete: Restrict)
+  targetCompanyNameRaw String?
+  targetDomain        String?
+  targetOfferId       String?
+  targetOffer         Offer?            @relation(fields: [targetOfferId], references: [id], onDelete: Restrict)
+  targetSnapshot      Json?
+  category            FraudCategory
+  description         String            @db.Text
+  status              FraudReportStatus @default(SUBMITTED)
+  assignedAdminId     String?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  // Relationships
+  evidenceFiles  FraudEvidence[]
+  investigation  FraudInvestigation?
+
+  @@index([complaintCode])
+  @@index([reporterUserId])
+  @@index([targetType])
+  @@index([status])
+}
+
+model FraudEvidence {
+  id               String      @id @default(uuid())
+  fraudReportId    String
+  fraudReport      FraudReport @relation(fields: [fraudReportId], references: [id], onDelete: Restrict)
+  uploadedByUserId String
+  uploadedByUser   User        @relation(fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+  storageBucket    String      @default("fraud-evidence")
+  storagePath      String
+  originalFilename String
+  mimeType         String
+  fileSizeBytes    Int
+  sha256Hash       String
+  description      String?
+  createdAt        DateTime    @default(now())
+
+  @@index([fraudReportId])
+}
+
+model FraudInvestigation {
+  id                  String              @id @default(uuid())
+  fraudReportId       String              @unique
+  fraudReport         FraudReport         @relation(fields: [fraudReportId], references: [id], onDelete: Restrict)
+  investigatorAdminId String
+  investigatorAdmin   User                @relation("InvestigatorAdmin", fields: [investigatorAdminId], references: [id], onDelete: Restrict)
+  findingsSummary     String?             @db.Text
+  accusedNotifiedAt   DateTime?
+  accusedResponse     String?             @db.Text
+  responseSubmittedAt DateTime?
+  responseDeadline    DateTime?
+  status              InvestigationStatus @default(IN_PROGRESS)
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  // Relationships
+  blacklistDecision BlacklistDecision?
+
+  @@index([status])
+}
+
+model BlacklistDecision {
+  id                   String             @id @default(uuid())
+  fraudInvestigationId String             @unique
+  fraudInvestigation   FraudInvestigation @relation(fields: [fraudInvestigationId], references: [id], onDelete: Restrict)
+  targetType           FraudTargetType
+  targetEntityId       String
+  targetIdentifier     String
+  targetSnapshot       Json
+  action               BlacklistAction
+  reasonSummary        String             @db.Text
+  evidenceReferences   Json?
+  decidedByAdminId     String
+  decidingAdmin        User               @relation("DecidingAdmin", fields: [decidedByAdminId], references: [id], onDelete: Restrict)
+  isActive             Boolean            @default(true)
+  effectiveAt          DateTime           @default(now())
+  expiresAt            DateTime?
+  liftedAt             DateTime?
+  createdAt            DateTime           @default(now())
+
+  // Relationships
+  appeals FraudAppeal[]
+
+  @@index([targetType])
+  @@index([targetEntityId])
+  @@index([isActive])
+}
+
+model FraudAppeal {
+  id                  String            @id @default(uuid())
+  blacklistDecisionId String
+  blacklistDecision   BlacklistDecision @relation(fields: [blacklistDecisionId], references: [id], onDelete: Restrict)
+  submittedByUserId   String
+  submittedByUser     User              @relation("AppellantUser", fields: [submittedByUserId], references: [id], onDelete: Restrict)
+  explanation         String            @db.Text
+  supportingStoragePath String?
+  status              AppealStatus      @default(SUBMITTED)
+  reviewedByAdminId   String?
+  reviewedByAdmin     User?             @relation("ReviewingAdmin", fields: [reviewedByAdminId], references: [id], onDelete: Restrict)
+  reviewNotes         String?           @db.Text
+  reviewedAt          DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  @@index([blacklistDecisionId])
+  @@index([status])
+}
+
+model Notification {
+  id                String   @id @default(uuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type              String
+  title             String
+  message           String
+  relatedEntityType String?
+  relatedEntityId   String?
+  isRead            Boolean  @default(false)
+  createdAt         DateTime @default(now())
+
+  @@index([userId, isRead, createdAt])
+}
+
+model AuditLog {
+  id                  String       @id @default(uuid())
+  actorUserId         String?
+  actorUser           User?        @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  actorRole           String
+  actorOrganizationId String?
+  action              String
+  entityType          String
+  entityId            String
+  outcome             AuditOutcome
+  metadata            Json?
+  ipAddress           String?
+  userAgent           String?
+  createdAt           DateTime     @default(now())
+
+  @@index([actorUserId])
+  @@index([action])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
