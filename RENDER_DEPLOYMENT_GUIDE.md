@@ -10,8 +10,8 @@ The Render Blueprint (`render.yaml`) provisions two connected services from your
 
 | Service Name | Render Type | Root Dir | Build Command | Start / Publish | Health Check |
 |---|---|---|---|---|---|
-| **`trusthire-api`** | Web Service | `backend` | `npm install && npm run render-build` | `npm start` (`node dist/server.js`) | `/health` |
-| **`trusthire-web`** | Static Site | `frontend` | `npm install && npm run build` | `dist` (SPA rewrite to `/index.html`) | N/A (Edge CDN) |
+| **`trusthire-api`** | Web Service (`type: web`, `runtime: node`) | `backend` | `npm install && npm run render-build` | `npm start` (`node dist/server.js`) | `/health` |
+| **`trusthire-web`** | Static Site (`type: web`, `runtime: static`) | `frontend` | `npm install && npm run build` | `dist` (SPA rewrite to `/index.html`) | N/A (Edge CDN) |
 
 ```
                        ┌────────────────────────┐

@@ -71,12 +71,12 @@ services:
   # ==========================================
   # 2. FRONTEND STATIC SITE (REACT + VITE SPA)
   # ==========================================
-  - type: static
+  - type: web
     name: trusthire-web
+    runtime: static
     rootDir: frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist
-    autoDeploy: true
     routes:
       # Single Page Application (SPA) client-side routing fallback
       - type: rewrite
