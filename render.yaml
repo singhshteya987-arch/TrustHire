@@ -1,0 +1,91 @@
+# Render Blueprint Specification for TrustHire
+# Deploys both backend (Node.js Web Service) and frontend (React Static Site)
+# https://render.com/docs/blueprint-spec
+
+version: "1"
+
+services:
+  # ==========================================
+  # 1. BACKEND WEB SERVICE (EXPRESS + PRISMA API)
+  # ==========================================
+  - type: web
+    name: trusthire-api
+    runtime: node
+    plan: starter
+    region: oregon
+    rootDir: backend
+    buildCommand: npm install && npm run render-build
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 24h
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_EXPIRES_IN
+        value: 7d
+      # Supabase PostgreSQL Database (Must be configured in Render Dashboard)
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      # Frontend Cross-Origin Resource Sharing
+      - key: CORS_ORIGIN
+        sync: false
+      - key: RATE_LIMIT_WINDOW_MS
+        value: 900000
+      - key: RATE_LIMIT_MAX
+        value: 200
+      # Supabase Private Storage Buckets (Optional for file persistence)
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET_OFFERS
+        value: offer-letters
+      - key: SUPABASE_STORAGE_BUCKET_EVIDENCE
+        value: fraud-evidence
+      # Email Service Configuration for Guest OTP Verification (SMTP / Resend)
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: 587
+      - key: SMTP_SECURE
+        value: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: EMAIL_FROM
+        value: TrustHire Security <no-reply@trusthire.io>
+      - key: RESEND_API_KEY
+        sync: false
+
+  # ==========================================
+  # 2. FRONTEND STATIC SITE (REACT + VITE SPA)
+  # ==========================================
+  - type: static
+    name: trusthire-web
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    autoDeploy: true
+    routes:
+      # Single Page Application (SPA) client-side routing fallback
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      # Automatically binds to the deployed backend service domain
+      - key: VITE_API_BASE_URL
+        fromService:
+          type: web
+          name: trusthire-api
+          property: host

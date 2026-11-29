@@ -1,4 +1,11 @@
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+const envBase = (import.meta.env.VITE_API_BASE_URL as string) || 'http://localhost:5000/api';
+let rawBase = envBase.trim();
+if (!rawBase.startsWith('http://') && !rawBase.startsWith('https://')) {
+  rawBase = `https://${rawBase}`;
+}
+const API_BASE = rawBase.replace(/\/+$/, '').endsWith('/api')
+  ? rawBase.replace(/\/+$/, '')
+  : `${rawBase.replace(/\/+$/, '')}/api`;
 
 export class ApiError extends Error {
   status: number;

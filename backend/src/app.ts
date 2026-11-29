@@ -39,7 +39,11 @@ app.use(
         'http://localhost:3000',
         'http://localhost:5173',
       ];
-      if (allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) {
+      if (
+        allowedOrigins.includes(origin) ||
+        origin.endsWith('.vercel.app') ||
+        origin.endsWith('.onrender.com')
+      ) {
         return callback(null, true);
       }
       return callback(null, true); // Permissive for hackathon evaluators
